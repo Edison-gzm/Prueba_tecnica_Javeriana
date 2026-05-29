@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # 1. Base de datos PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: biblioteca_db
+    environment:
+      POSTGRES_DB: biblioteca_javeriana
+      POSTGRES_USER: edison
+      POSTGRES_PASSWORD: sg2024
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - javeriana-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edison -d biblioteca_javeriana"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # 2. Backend Node/Express
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: biblioteca_backend
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: biblioteca_javeriana
+      DB_USER: edison
+      DB_PASSWORD: sg2024
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - javeriana-network
+
+  # 3. Frontend React
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: biblioteca_frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+      - REACT_APP_API_URL=http://localhost:4000/api
+    depends_on:
+      - backend
+    stdin_open: true
+    networks:
+      - javeriana-network
+
+volumes:
+  postgres_data:
+
+networks:
+  javeriana-network:
+    driver: bridge
